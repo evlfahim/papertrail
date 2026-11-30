@@ -5,12 +5,13 @@
 import { generateMaze } from '../core/maze'
 import { createTrail, moveTrail, isAtGoal } from '../core/trail'
 import {
-  createScoring, recordTraceComplete, recordReshuffleMiss,
-  applyMotifBonus,
+  recordTraceComplete, applyMotifBonus,
 } from '../core/scoring'
 import { detectMotifsDetailed, motifTypes } from '../core/motifs'
 import type { ScoringState } from '../core/scoring'
 import { createIdle, tickIdle } from '../core/idle'
+import { createSurvival, tickSurvival, restartSurvival } from '../core/survival'
+import type { SurvivalState } from '../core/survival'
 import type { IdleState } from '../core/idle'
 import { createPersistence } from '../core/persistence'
 import type { GameState, Stats, Direction, Maze, Trail } from '../core/types'
@@ -58,12 +59,11 @@ export function startApp(opts: AppOptions): () => void {
   // Game state
   let maze: Maze = generateMaze(MAZE_W, MAZE_H, Math.floor(Math.random() * 1e9), 1)
   let trail: Trail = createTrail(maze)
-  let scoring: ScoringState = createScoring(MAX_LIVES)
+  let survival: SurvivalState = createSurvival(MAX_LIVES, now())
+  let scoring: ScoringState = survival.scoring
   let idle: IdleState = createIdle(now())
   let stats: Stats = { tracesCompleted: 0, bestStreak: 0, reshuffles: 0, timeInMazeMs: 0 }
   let phase: GameState['phase'] = 'playing'
-  let lastReshuffleAt = now()
-  let mazeGeneratedAt = now()
   let mazeId = 1
   let progress = 0
   let lastMotifs: string[] = []
@@ -74,7 +74,7 @@ export function startApp(opts: AppOptions): () => void {
     streak: scoring.streak,
     reshuffleCount: stats.reshuffles,
     memoryMode: false,
-    lastReshuffleAt, mazeGeneratedAt,
+    lastReshuffleAt: survival.lastReshuffleAt, mazeGeneratedAt: survival.mazeGeneratedAt,
     stats: { ...stats },
   })
 
@@ -84,12 +84,11 @@ export function startApp(opts: AppOptions): () => void {
     mazeId += 1
     maze = generateMaze(MAZE_W, MAZE_H, Math.floor(Math.random() * 1e9), mazeId)
     trail = createTrail(maze)
-    lastReshuffleAt = now()
-    mazeGeneratedAt = now()
-    stats = { ...stats, reshuffles: stats.reshuffles + 1 }
-    const miss = recordReshuffleMiss(scoring)
-    scoring = miss.state
-    if (miss.gameOver) phase = 'game-over'
+    const r = tickSurvival(survival, now(), RESHUFFLE_MS)
+    survival = r.state
+    scoring = survival.scoring
+    stats = { ...stats, reshuffles: survival.reshuffles }
+    if (survival.gameOver) phase = 'game-over'
     save()
   }
 
@@ -97,11 +96,10 @@ export function startApp(opts: AppOptions): () => void {
     mazeId += 1
     maze = generateMaze(MAZE_W, MAZE_H, Math.floor(Math.random() * 1e9), mazeId)
     trail = createTrail(maze)
-    scoring = createScoring(MAX_LIVES)
+    survival = restartSurvival(MAX_LIVES, now())
+    scoring = survival.scoring
     stats = { tracesCompleted: 0, bestStreak: 0, reshuffles: 0, timeInMazeMs: 0 }
     phase = 'playing'
-    lastReshuffleAt = now()
-    mazeGeneratedAt = now()
     idle = createIdle(now())
     progress = 0
     save()
@@ -118,6 +116,7 @@ export function startApp(opts: AppOptions): () => void {
       lastMotifs = motifs
       scoring = recordTraceComplete(scoring)
       scoring = applyMotifBonus(scoring, motifs)
+      survival = { ...survival, scoring }
       stats = {
         ...stats,
         tracesCompleted: stats.tracesCompleted + 1,
@@ -127,7 +126,7 @@ export function startApp(opts: AppOptions): () => void {
       mazeId += 1
       maze = generateMaze(MAZE_W, MAZE_H, Math.floor(Math.random() * 1e9), mazeId)
       trail = createTrail(maze)
-      mazeGeneratedAt = now()
+      survival = { ...survival, mazeGeneratedAt: now() }
       save()
     }
   }
@@ -155,7 +154,7 @@ export function startApp(opts: AppOptions): () => void {
     idle = tick.state
     progress += tick.progress
     stats = { ...stats, timeInMazeMs: stats.timeInMazeMs + tick.elapsedMs }
-    if (phase === 'playing' && t - lastReshuffleAt >= RESHUFFLE_MS) reshuffle()
+    if (phase === 'playing' && t - survival.lastReshuffleAt >= RESHUFFLE_MS) reshuffle()
     const state = buildState()
     updateHud(hud, state, progress, stats, lastMotifs)
     drawMaze(canvas, maze, trail, { highContrast: document.body.classList.contains('high-contrast'), reducedMotion: document.body.classList.contains('reduced-motion') })
