@@ -30,7 +30,7 @@ Core engine lives in src/core/ as a dependency-free module (maze, trail, scoring
 - [x] 1. Scaffold project: npm create vite@latest papertrail -- --template vanilla-ts; add vitest and typescript; run npm test to confirm the harness passes
 - [x] 2. Define core types in src/core/types.ts (Maze, Trail, GameState, Events) and export them; add a smoke test importing them
 - [x] 3. Implement maze generator in src/core/maze.ts (recursive backtracker) with deterministic seed support; test that generated mazes are fully connected
-- [ ] 4. Implement trail tracker in src/core/trail.ts (current cell, visited set, reshuffle detection); test trail progression and reset-on-reshuffle
+- [x] 4. Implement trail tracker in src/core/trail.ts (current cell, visited set, reshuffle detection); test trail progression and reset-on-reshuffle
 - [ ] 5. Implement scoring/memory logic in src/core/scoring.ts (streaks, pattern motifs, lives); test streak increments and life loss on reshuffle miss
 - [ ] 6. Implement idle tick in src/core/idle.ts using timestamp delta (not frame count); test that elapsed time accrues progress across simulated background gaps
 - [ ] 7. Add localStorage persistence adapter in src/core/persistence.ts with an in-memory fallback; test save/load round-trip
