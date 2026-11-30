@@ -35,7 +35,7 @@ Core engine lives in src/core/ as a dependency-free module (maze, trail, scoring
 - [x] 6. Implement idle tick in src/core/idle.ts using timestamp delta (not frame count); test that elapsed time accrues progress across simulated background gaps
 - [x] 7. Add localStorage persistence adapter in src/core/persistence.ts with an in-memory fallback; test save/load round-trip
 - [x] 8. Build the browser shell in src/ui/ (canvas maze renderer, trail overlay, HUD, keyboard controls) consuming the core; verify it runs with npm run dev
-- [ ] 9. Add memory mode: flash-then-hide corridor pattern with configurable duration; test the flash/hide state machine in core
+- [x] 9. Add memory mode: flash-then-hide corridor pattern with configurable duration; test the flash/hide state machine in core
 - [ ] 10. Add pattern-recognition motifs: detect zigzag/loop/fork sequences in the trail and award streak bonuses; test motif detection on known sequences
 - [ ] 11. Add survival loop: reshuffle timer, lives, game-over/restart flow; test lives decrement and restart reset
 - [ ] 12. Add stats dashboard (traces, best streak, reshuffles, time-in-maze) fed by core events; test the aggregation logic
