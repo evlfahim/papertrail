@@ -2,7 +2,32 @@
 
 A browser idle/survival game where you trace a glowing paper trail through a maze that reshuffles as you play — memory and pattern recognition instead of passive number-ticking.
 
-## Run it
+> Status: early (v0.1.0). Fully offline-first: single-page app, no accounts, no paid services, localStorage persistence.
+
+## Why PaperTrail
+
+Most idle games are passive number-tickers. PaperTrail adds an active loop: the maze reshuffles on a timer, the pattern flashes and hides, and you have to *remember* and *recognize* — not just watch counters climb.
+
+| | PaperTrail | IdleFantasy | idle_master | Naios/idle | roseman/idle |
+| --- | --- | --- | --- | --- | --- |
+| Active memory / pattern recognition | ✅ flash-then-hide memory mode, motif streaks | ❌ passive skilling | ❌ passive | ❌ passive | ❌ passive |
+| Offline, self-contained | ✅ no backend | ✅ | ✅ | ✅ | ✅ |
+| Modular, testable core | ✅ pure TS, zero DOM deps | partial | partial | ✅ hot-reloadable | ✅ clean codebase |
+| Idle accrual via timestamps | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Survival (reshuffle + lives) | ✅ | ❌ | ❌ | ❌ | ❌ |
+
+## Features
+
+- **Idle loop** — progress accrues from wall-clock time (timestamps, not `setInterval` drift), so backgrounded tabs still progress.
+- **Survival** — the maze reshuffles on a timer; failing to follow the trail costs lives. Game over at 0 lives — press **R** to restart.
+- **Memory mode** — the maze briefly flashes a corridor pattern, then hides it; trace from memory.
+- **Pattern recognition** — recurring motifs (zigzag, loop, fork) in your trail award streak bonuses.
+- **Stats dashboard** — traces completed, best memory streak, time-in-maze, reshuffle count.
+- **Accessibility** — keyboard-only play, high-contrast theme, reduced-motion mode (toggles in the HUD; `Ctrl/Cmd+Shift+H` / `Ctrl/Cmd+Shift+M`).
+- **Offline-first** — single-page app, no accounts, no paid services, localStorage persistence.
+- **Pluggable core** — pure TypeScript engine (maze, trail, scoring, persistence) with zero DOM dependencies.
+
+## Install and run
 
 ```bash
 npm install
@@ -12,17 +37,11 @@ npm run build    # type-check + production build
 npm run lint:a11y  # validate index.html accessibility
 ```
 
-No backend, no accounts, no paid services. Fully offline-first: single-page app with localStorage persistence.
-
 ## How it plays
 
 - **Trace** the trail from the maze start to the goal with arrow keys / WASD.
-- **Idle accrual**: progress accrues from wall-clock time (timestamps, not `setInterval` drift), so backgrounded tabs still progress.
-- **Survival**: the maze reshuffles on a timer; failing to follow the trail costs lives. Game over at 0 lives — press **R** to restart.
-- **Memory mode**: the maze briefly flashes a corridor pattern, then hides it; trace from memory.
-- **Pattern recognition**: recurring motifs (zigzag, loop, fork) in your trail award streak bonuses.
-- **Stats dashboard**: traces completed, best memory streak, time-in-maze, reshuffle count.
-- **Accessibility**: keyboard-only play, high-contrast theme, reduced-motion mode (toggles in the HUD; `Ctrl/Cmd+Shift+H` / `Ctrl/Cmd+Shift+M`).
+- **R** restarts after game over.
+- HUD shows lives, streak, progress, and stats; high-contrast and reduced-motion toggles live in the header.
 
 ## Architecture
 
@@ -31,31 +50,25 @@ src/core/   Pure TypeScript engine — zero DOM dependencies
 src/ui/     Thin browser shell (canvas renderer, HUD, controls, a11y)
 ```
 
-The core is a dependency-free module you can import anywhere. The UI is a thin shell over it and can be swapped or omitted entirely.
-
-### Core modules
-
 | Module | Purpose |
 | --- | --- |
 | `types.ts` | `Maze`, `Trail`, `GameState`, `GameEvent`, `CoreAPI`, `InitOptions` |
 | `core.ts` | `createCore` — the CoreAPI implementation composing all modules |
-| `maze.ts` | Recursive-backtracker generator with deterministic seed support (`generateMaze`, `isFullyConnected`, `countOpenPassages`) |
-| `trail.ts` | Trail tracker (`createTrail`, `moveTrail`, `canMove`, `isAtGoal`, `hasLoop`, `isStale`, `resetTrail`) |
-| `scoring.ts` | Streaks, lives, motif detection (`createScoring`, `recordTraceComplete`, `recordReshuffleMiss`, `applyMotifBonus`) |
-| `idle.ts` | Timestamp-delta idle accrual (`createIdle`, `tickIdle`, `progressFor`) |
-| `memory.ts` | Flash-then-hide state machine (`createMemory`, `startFlash`, `tickMemory`, `resetMemory`, `isFlashing`) |
-| `motifs.ts` | Zigzag/loop/fork detection with positions (`detectMotifsDetailed`, `motifTypes`) |
-| `survival.ts` | Reshuffle timer, lives, game-over/restart (`createSurvival`, `tickSurvival`, `restartSurvival`, `noteTraceComplete`) |
-| `stats.ts` | Event folding into stats (`createStats`, `addTimeInMaze`, `applyEvent`, `applyEvents`) |
-| `persistence.ts` | localStorage adapter with in-memory fallback (`createPersistence`, `MemoryStorage`, `LocalStorageAdapter`) |
+| `maze.ts` | Recursive-backtracker generator with deterministic seed support |
+| `trail.ts` | Trail tracker (current cell, visited set, reshuffle detection) |
+| `scoring.ts` | Streaks, lives, motif detection |
+| `idle.ts` | Timestamp-delta idle accrual |
+| `memory.ts` | Flash-then-hide state machine |
+| `motifs.ts` | Zigzag/loop/fork detection |
+| `survival.ts` | Reshuffle timer, lives, game-over/restart |
+| `stats.ts` | Event folding into stats |
+| `persistence.ts` | localStorage adapter with in-memory fallback |
 
 ## Plugin section: using `src/core` as a library
 
 The core has no DOM, no globals, and no runtime dependencies — import it from any host (Electron, Obsidian, VS Code webview, a game shell, a test runner).
 
 ### API surface
-
-The public contract (see `src/core/types.ts`):
 
 ```ts
 interface CoreAPI {
@@ -79,8 +92,6 @@ interface InitOptions {
 `step(now)` advances the engine to timestamp `now` (ms). Events are emitted through `onEvent` handlers — `trail-step`, `trace-complete`, `reshuffle`, `life-lost`, `streak-increment`, `memory-flash-start`, `memory-flash-end`, `game-over`, `restart`. `render` is intentionally left to the host: the core returns plain data (`GameState`), and the host draws it however it likes.
 
 ### Example host integration
-
-The core ships a single `createCore` factory that composes maze, trail, scoring, survival, memory, idle, stats and persistence. The host drives it with `init`/`step`/`move`/`restart` and subscribes to events via `onEvent`:
 
 ```ts
 import { createCore } from 'papertrail/core/core'
@@ -129,3 +140,7 @@ For a full-featured host, compose the modules directly — e.g. `tickIdle` for i
 ## Testing
 
 `npm test` runs the Vitest suite (`src/core/*.test.ts`). Tests are pure and deterministic (seeded mazes, injected timestamps) and do not touch the network or the filesystem.
+
+## Screenshots
+
+No screenshots yet — `docs/screenshots/` is empty. Drop PNGs there and reference them here (e.g. `![gameplay](docs/screenshots/gameplay.png)`).
