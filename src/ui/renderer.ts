@@ -28,8 +28,10 @@ export function drawMaze(canvas: HTMLCanvasElement, maze: Maze, trail: Trail, op
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, canvas.width, canvas.height)
 
-  // Maze walls
+  // Maze walls — dimmed while the pattern is hidden (memory mode)
+  const hidden = opts.flash === false
   ctx.strokeStyle = wall
+  ctx.globalAlpha = hidden ? 0.18 : 1
   ctx.lineWidth = Math.max(1, cell * 0.08)
   ctx.beginPath()
   for (let y = 0; y < maze.height; y++) {
@@ -55,6 +57,7 @@ export function drawMaze(canvas: HTMLCanvasElement, maze: Maze, trail: Trail, op
     }
   }
   ctx.stroke()
+  ctx.globalAlpha = 1
 
   // Start / goal markers
   const drawMarker = (cx: number, cy: number, color: string, r: number) => {
@@ -65,6 +68,16 @@ export function drawMaze(canvas: HTMLCanvasElement, maze: Maze, trail: Trail, op
   }
   drawMarker(maze.start.x, maze.start.y, startColor, cell * 0.22)
   drawMarker(maze.goal.x, maze.goal.y, goalColor, cell * 0.22)
+
+  // Flash glow while the pattern is visible
+  if (opts.flash) {
+    ctx.save()
+    ctx.strokeStyle = opts.highContrast ? '#ffe600' : '#7ef0c8'
+    ctx.globalAlpha = 0.35
+    ctx.lineWidth = Math.max(1, cell * 0.06)
+    ctx.strokeRect(originX - 2, originY - 2, cell * maze.width + 4, cell * maze.height + 4)
+    ctx.restore()
+  }
 
   // Trail
   if (trail.path.length > 0) {

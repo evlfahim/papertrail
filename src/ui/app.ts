@@ -67,9 +67,16 @@ export function startApp(opts: AppOptions): () => void {
   const unsubscribe = core.onEvent((event: GameEvent) => {
     if (event.type === 'trace-complete') {
       progress = 0
+      lastMotifs = []
     }
     if (event.type === 'streak-increment' && event.motif) {
       lastMotifs = [event.motif]
+    }
+    if (event.type === 'memory-flash-start') {
+      lastMotifs = []
+    }
+    if (event.type === 'memory-flash-end') {
+      // pattern hidden — nothing extra to do; HUD/renderer read phase each frame
     }
   })
 
@@ -100,7 +107,7 @@ export function startApp(opts: AppOptions): () => void {
     drawMaze(canvas, state.maze, state.trail, {
       highContrast: a11y.isHighContrast(),
       reducedMotion: a11y.isReducedMotion(),
-      flash: state.phase === 'memory-flash',
+      flash: state.memoryMode ? state.phase === 'memory-flash' : undefined,
     })
     raf = requestAnimationFrame(loop)
   }

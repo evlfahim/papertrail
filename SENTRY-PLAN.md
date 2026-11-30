@@ -42,6 +42,6 @@ Core engine lives in src/core/ as a dependency-free module (maze, trail, scoring
 - [x] 13. Add accessibility pass: keyboard-only play, high-contrast theme, reduced-motion toggle; verify via manual checklist and a11y lint
 - [x] 14. Write README with run instructions (npm install, npm run dev, npm test) and plugin section: how to import src/core, the init/step/render/onEvent API, and an example host integration
 - [x] 15. Implement the CoreAPI (createCore/init/step/onEvent) in src/core and wire the UI to it; fix the README example (onEvent call, persistence.save argument)
-- [ ] 16. Instantiate memory mode in src/ui/app.ts (flash/hide phase, HUD branch, memory-flash events)
+- [x] 16. Instantiate memory mode in src/ui/app.ts (flash/hide phase, HUD branch, memory-flash events)
 - [ ] 17. Emit real events (streak-increment, life-lost, memory-flash-*, trace-complete with current streak) and fold them into stats
 - [ ] 18. Gate idle/time-in-maze accrual on phase==='playing' and restore full saved state (lives, streak, reshuffleCount, time-in-maze) on load

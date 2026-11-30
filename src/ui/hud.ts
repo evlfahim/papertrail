@@ -62,5 +62,6 @@ export function updateHud(els: HudElements, state: GameState, progress: number, 
   els.status.textContent =
     state.phase === 'game-over' ? 'Game over — press R to restart'
     : state.phase === 'memory-flash' ? 'Memorize the maze…'
+    : state.memoryMode ? 'Trace from memory'
     : 'Trace the trail to the goal'
 }
