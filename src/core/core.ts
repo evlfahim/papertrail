@@ -100,6 +100,40 @@ export function createCore(options: CoreOptions = {}): CoreAPI {
 
   const init = (opts: InitOptions = {}): GameState => {
     const now = opts.now ?? nowFn()
+    const hasOverrides = opts.seed !== undefined || opts.width !== undefined || opts.height !== undefined
+      || opts.maxLives !== undefined || opts.memoryMode !== undefined
+
+    // Restore a saved run when no explicit options are given.
+    if (!hasOverrides) {
+      const saved = persistence.load()
+      if (saved) {
+        maze = saved.maze
+        trail = saved.trail
+        memoryMode = saved.memoryMode
+        mazeId = saved.maze.id
+        survival = {
+          scoring: {
+            streak: saved.streak,
+            bestStreak: saved.stats.bestStreak,
+            lives: saved.lives,
+            maxLives: saved.maxLives,
+          },
+          reshuffles: saved.reshuffleCount,
+          lastReshuffleAt: saved.lastReshuffleAt,
+          mazeGeneratedAt: saved.mazeGeneratedAt,
+          gameOver: saved.phase === 'game-over',
+        }
+        stats = { ...saved.stats }
+        progress = 0
+        idle = createIdle(now)
+        memory = createMemory(memoryFlashMs)
+        if (saved.phase === 'memory-flash') memory = startFlash(memory, now)
+        initialized = true
+        save()
+        return buildState()
+      }
+    }
+
     if (opts.seed !== undefined) options.seed = opts.seed
     if (opts.width !== undefined) options.width = opts.width
     if (opts.height !== undefined) options.height = opts.height
@@ -120,11 +154,11 @@ export function createCore(options: CoreOptions = {}): CoreAPI {
 
   const step = (now: number): GameState => {
     if (!initialized) init({ now })
+    const phase = buildState().phase
     const tick = tickIdle(idle, now, progressPerSec)
     idle = tick.state
-    progress += tick.progress
-    const phase = buildState().phase
-    if (phase === 'playing' || phase === 'memory-flash') {
+    if (phase === 'playing') {
+      progress += tick.progress
       stats = addTimeInMaze(stats, tick.elapsedMs)
     }
 
@@ -152,6 +186,7 @@ export function createCore(options: CoreOptions = {}): CoreAPI {
       save()
     }
 
+    save()
     return buildState()
   }
 

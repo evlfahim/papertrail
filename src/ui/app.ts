@@ -102,7 +102,7 @@ export function startApp(opts: AppOptions): () => void {
     state = core.step(t)
     const tick = tickIdle(idle, t)
     idle = tick.state
-    if (state.phase === 'playing' || state.phase === 'memory-flash') progress += tick.progress
+    if (state.phase === 'playing') progress += tick.progress
     updateHud(hud, state, progress, state.stats, lastMotifs)
     drawMaze(canvas, state.maze, state.trail, {
       highContrast: a11y.isHighContrast(),

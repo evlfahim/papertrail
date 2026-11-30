@@ -27,10 +27,13 @@ describe('CoreAPI', () => {
     core.onEvent((e) => events.push(e))
     core.init({ now: 1000 })
     const s1 = core.step(1500)
-    expect(s1.stats.timeInMazeMs).toBe(500)
+    // flashing phase: no accrual
+    expect(s1.stats.timeInMazeMs).toBe(0)
     const s2 = core.step(1200)
     expect(events.some((e) => e.type === 'memory-flash-end')).toBe(true)
     expect(s2.phase).toBe('playing')
+    const s3 = core.step(1300)
+    expect(s3.stats.timeInMazeMs).toBe(100)
   })
 
   it('emits reshuffle + life-lost on timer expiry', () => {
@@ -164,5 +167,45 @@ describe('event folding into stats', () => {
     const s = core.restart()
     expect(s.stats.tracesCompleted).toBe(0)
     expect(s.stats.reshuffles).toBe(0)
+  })
+})
+
+describe('step 18: phase-gated accrual and full restore', () => {
+  it('does not accrue progress/time-in-maze during memory-flash or game-over', () => {
+    const core = mk({ memoryMode: true, memoryFlashMs: 100 })
+    core.init({ now: 1000 })
+    const s1 = core.step(1500) // flashing
+    expect(s1.stats.timeInMazeMs).toBe(0)
+    core.step(1200) // flash ends
+    const s2 = core.step(1300) // playing
+    expect(s2.stats.timeInMazeMs).toBeGreaterThan(0)
+  })
+
+  it('restores full saved state on init with no overrides', () => {
+    const storage = new MemoryStorage()
+    const persistence = createPersistence(storage)
+    const core = createCore({ seed: 7, width: 6, height: 6, maxLives: 3, now: () => 1000, persistence })
+    core.init({ now: 1000 })
+    core.step(2000)
+    const s = core.step(3000)
+    expect(s.lives).toBe(3)
+    // simulate a fresh core loading the same persistence
+    const core2 = createCore({ seed: 7, width: 6, height: 6, maxLives: 3, now: () => 4000, persistence })
+    const restored = core2.init({ now: 4000 })
+    expect(restored.lives).toBe(s.lives)
+    expect(restored.streak).toBe(s.streak)
+    expect(restored.reshuffleCount).toBe(s.reshuffleCount)
+    expect(restored.stats.timeInMazeMs).toBe(s.stats.timeInMazeMs)
+    expect(restored.stats.tracesCompleted).toBe(s.stats.tracesCompleted)
+  })
+
+  it('game-over phase does not accrue time-in-maze', () => {
+    const core = mk({ maxLives: 1, reshuffleMs: 100 })
+    core.init({ now: 1000 })
+    core.step(1200) // reshuffle, lose life -> game over
+    const s = core.step(5000)
+    expect(s.phase).toBe('game-over')
+    // 200ms accrued before the reshuffle/game-over; nothing after
+    expect(s.stats.timeInMazeMs).toBe(200)
   })
 })
