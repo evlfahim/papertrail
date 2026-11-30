@@ -40,4 +40,4 @@ Core engine lives in src/core/ as a dependency-free module (maze, trail, scoring
 - [x] 11. Add survival loop: reshuffle timer, lives, game-over/restart flow; test lives decrement and restart reset
 - [x] 12. Add stats dashboard (traces, best streak, reshuffles, time-in-maze) fed by core events; test the aggregation logic
 - [x] 13. Add accessibility pass: keyboard-only play, high-contrast theme, reduced-motion toggle; verify via manual checklist and a11y lint
-- [ ] 14. Write README with run instructions (npm install, npm run dev, npm test) and plugin section: how to import src/core, the init/step/render/onEvent API, and an example host integration
+- [x] 14. Write README with run instructions (npm install, npm run dev, npm test) and plugin section: how to import src/core, the init/step/render/onEvent API, and an example host integration
