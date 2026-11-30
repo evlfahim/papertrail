@@ -10,6 +10,7 @@ export interface HudElements {
   reshuffles: HTMLElement
   timeInMaze: HTMLElement
   status: HTMLElement
+  motifs: HTMLElement
 }
 
 export function createHud(root: HTMLElement): HudElements {
@@ -20,6 +21,7 @@ export function createHud(root: HTMLElement): HudElements {
       <div class="hud-card"><span class="hud-label">Progress</span><span class="hud-value" id="hud-progress"></span></div>
     </div>
     <div class="hud-status" id="hud-status" role="status" aria-live="polite"></div>
+    <div class="hud-motifs" id="hud-motifs" aria-label="Detected motifs"></div>
     <div class="hud-stats">
       <span>Traces <b id="hud-traces">0</b></span>
       <span>Best streak <b id="hud-best">0</b></span>
@@ -37,6 +39,7 @@ export function createHud(root: HTMLElement): HudElements {
     reshuffles: q('hud-reshuffles'),
     timeInMaze: q('hud-time'),
     status: q('hud-status'),
+    motifs: q('hud-motifs'),
   }
 }
 
@@ -47,7 +50,8 @@ function fmtTime(ms: number): string {
   return `${m}:${r.toString().padStart(2, '0')}`
 }
 
-export function updateHud(els: HudElements, state: GameState, progress: number, stats: Stats): void {
+export function updateHud(els: HudElements, state: GameState, progress: number, stats: Stats, motifs: string[] = []): void {
+  els.motifs.innerHTML = motifs.map((m) => `<span class="motif-badge">${m}</span>`).join('')
   els.lives.textContent = `${state.lives}/${state.maxLives}`
   els.streak.textContent = String(state.streak)
   els.progress.textContent = progress.toFixed(1)

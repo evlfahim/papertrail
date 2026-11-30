@@ -6,8 +6,9 @@ import { generateMaze } from '../core/maze'
 import { createTrail, moveTrail, isAtGoal } from '../core/trail'
 import {
   createScoring, recordTraceComplete, recordReshuffleMiss,
-  detectMotifs, applyMotifBonus,
+  applyMotifBonus,
 } from '../core/scoring'
+import { detectMotifsDetailed, motifTypes } from '../core/motifs'
 import type { ScoringState } from '../core/scoring'
 import { createIdle, tickIdle } from '../core/idle'
 import type { IdleState } from '../core/idle'
@@ -65,6 +66,7 @@ export function startApp(opts: AppOptions): () => void {
   let mazeGeneratedAt = now()
   let mazeId = 1
   let progress = 0
+  let lastMotifs: string[] = []
 
   const buildState = (): GameState => ({
     maze, trail, phase,
@@ -111,7 +113,9 @@ export function startApp(opts: AppOptions): () => void {
     if (next === trail) return
     trail = next
     if (isAtGoal(trail, maze)) {
-      const motifs = detectMotifs(trail, maze)
+      const motifMatches = detectMotifsDetailed(trail, maze)
+      const motifs = motifTypes(motifMatches)
+      lastMotifs = motifs
       scoring = recordTraceComplete(scoring)
       scoring = applyMotifBonus(scoring, motifs)
       stats = {
@@ -153,7 +157,7 @@ export function startApp(opts: AppOptions): () => void {
     stats = { ...stats, timeInMazeMs: stats.timeInMazeMs + tick.elapsedMs }
     if (phase === 'playing' && t - lastReshuffleAt >= RESHUFFLE_MS) reshuffle()
     const state = buildState()
-    updateHud(hud, state, progress, stats)
+    updateHud(hud, state, progress, stats, lastMotifs)
     drawMaze(canvas, maze, trail, { highContrast: document.body.classList.contains('high-contrast'), reducedMotion: document.body.classList.contains('reduced-motion') })
     raf = requestAnimationFrame(loop)
   }
