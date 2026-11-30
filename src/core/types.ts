@@ -104,6 +104,10 @@ export type EventHandler = (event: GameEvent) => void
 export interface CoreAPI {
   init(options?: InitOptions): GameState
   step(now: number): GameState
+  /** Attempt a move in `dir` (no-op when game over or move illegal). */
+  move(dir: Direction): GameState
+  /** Restart a fresh run. */
+  restart(): GameState
   onEvent(handler: EventHandler): () => void
 }
 

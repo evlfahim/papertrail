@@ -38,6 +38,7 @@ The core is a dependency-free module you can import anywhere. The UI is a thin s
 | Module | Purpose |
 | --- | --- |
 | `types.ts` | `Maze`, `Trail`, `GameState`, `GameEvent`, `CoreAPI`, `InitOptions` |
+| `core.ts` | `createCore` — the CoreAPI implementation composing all modules |
 | `maze.ts` | Recursive-backtracker generator with deterministic seed support (`generateMaze`, `isFullyConnected`, `countOpenPassages`) |
 | `trail.ts` | Trail tracker (`createTrail`, `moveTrail`, `canMove`, `isAtGoal`, `hasLoop`, `isStale`, `resetTrail`) |
 | `scoring.ts` | Streaks, lives, motif detection (`createScoring`, `recordTraceComplete`, `recordReshuffleMiss`, `applyMotifBonus`) |
@@ -60,6 +61,8 @@ The public contract (see `src/core/types.ts`):
 interface CoreAPI {
   init(options?: InitOptions): GameState
   step(now: number): GameState
+  move(dir: Direction): GameState
+  restart(): GameState
   onEvent(handler: EventHandler): () => void   // returns an unsubscribe fn
 }
 
@@ -77,40 +80,49 @@ interface InitOptions {
 
 ### Example host integration
 
-(Imports shown as `papertrail/core/*`; in-repo, use the relative paths `./src/core/*`.)
+The core ships a single `createCore` factory that composes maze, trail, scoring, survival, memory, idle, stats and persistence. The host drives it with `init`/`step`/`move`/`restart` and subscribes to events via `onEvent`:
 
 ```ts
-import { generateMaze } from 'papertrail/core/maze'
-import { createTrail, moveTrail, isAtGoal } from 'papertrail/core/trail'
-import { createSurvival, tickSurvival } from 'papertrail/core/survival'
-import { createStats, applyEvent } from 'papertrail/core/stats'
-import { createPersistence } from 'papertrail/core/persistence'
+import { createCore } from 'papertrail/core/core'
+import type { GameEvent } from 'papertrail/core/types'
 
-// 1. init
-const maze = generateMaze(12, 12, 42, 1)
-let trail = createTrail(maze)
-let survival = createSurvival(3, Date.now())
-let stats = createStats()
-const persistence = createPersistence()
+const core = createCore({
+  seed: 42,
+  width: 12,
+  height: 12,
+  maxLives: 3,
+  memoryMode: true,
+  reshuffleMs: 45_000,
+})
 
-// 2. subscribe to events
-const unsubscribe = (event) => {
-  stats = applyEvent(stats, event)
-  if (event.type === 'game-over') console.log('run over', event.stats)
-}
+// 1. subscribe to events (returns an unsubscribe fn)
+const unsubscribe = core.onEvent((event: GameEvent) => {
+  switch (event.type) {
+    case 'trace-complete': console.log('trace done', event.steps, 'streak', event.streak); break
+    case 'life-lost':      console.log('life lost', event.lives); break
+    case 'game-over':      console.log('run over', event.stats); break
+    case 'memory-flash-start': console.log('memorize', event.durationMs, 'ms'); break
+  }
+})
+
+// 2. init
+let state = core.init({ now: Date.now() })
 
 // 3. step on a timer / input
-function step(now: number) {
-  const result = tickSurvival(survival, now, 45_000)
-  survival = result.state
-  if (result.reshuffled) { /* regenerate maze, reset trail */ }
+function tick() {
+  state = core.step(Date.now())
+  // draw `state.maze` + `state.trail` yourself (canvas, SVG, DOM, terminal…)
 }
 
-// 4. render: draw `maze` + `trail` yourself (canvas, SVG, DOM, terminal…)
+// 4. move / restart
+core.move('down')
+core.restart()
 
-// 5. persist on unload
-persistence.save(/* serializable GameState */)
+// 5. teardown
+unsubscribe()
 ```
+
+The core persists state automatically via its `persistence` option (defaults to localStorage with an in-memory fallback). To persist manually, call `persistence.save(state)` with the `GameState` returned by `init`/`step`/`move`/`restart` — e.g. `const persistence = createPersistence(); persistence.save(state)`.
 
 For a full-featured host, compose the modules directly — e.g. `tickIdle` for idle accrual, `tickMemory` for memory mode, `detectMotifsDetailed` for motif bonuses, `createPersistence` for save/load — and keep the UI layer thin.
 

@@ -1,21 +1,12 @@
 /**
- * Browser shell: wires the pure core engine to canvas + DOM.
- * Keyboard-only play, localStorage persistence, idle accrual via timestamps.
+ * Browser shell: wires the pure core (CoreAPI) to canvas rendering, HUD,
+ * keyboard controls and a11y toggles. Thin — all game logic lives in src/core.
  */
-import { generateMaze } from '../core/maze'
-import { createTrail, moveTrail, isAtGoal } from '../core/trail'
-import {
-  recordTraceComplete, applyMotifBonus,
-} from '../core/scoring'
-import { detectMotifsDetailed, motifTypes } from '../core/motifs'
-import type { ScoringState } from '../core/scoring'
+import { createCore } from '../core/core'
 import { createIdle, tickIdle } from '../core/idle'
-import { createSurvival, tickSurvival, restartSurvival } from '../core/survival'
-import type { SurvivalState } from '../core/survival'
 import type { IdleState } from '../core/idle'
-import { createPersistence } from '../core/persistence'
-import { createStats, applyEvent, addTimeInMaze } from '../core/stats'
-import type { GameState, Stats, Direction, Maze, Trail } from '../core/types'
+import type { CoreOptions } from '../core/core'
+import type { GameEvent } from '../core/types'
 import { drawMaze, resizeCanvas } from './renderer'
 import { createHud, updateHud } from './hud'
 import { attachControls } from './controls'
@@ -33,9 +24,7 @@ export interface AppOptions {
 
 export function startApp(opts: AppOptions): () => void {
   const now = opts.now ?? (() => Date.now())
-  const persistence = createPersistence()
 
-  // DOM scaffold
   opts.root.innerHTML = `
     <main class="app">
       <header class="app-header">
@@ -61,84 +50,37 @@ export function startApp(opts: AppOptions): () => void {
   const a11ySlot = opts.root.querySelector<HTMLElement>('.a11y-slot')!
   const a11y = createA11yControls({ root: a11ySlot })
 
-  // Game state
-  let maze: Maze = generateMaze(MAZE_W, MAZE_H, Math.floor(Math.random() * 1e9), 1)
-  let trail: Trail = createTrail(maze)
-  let survival: SurvivalState = createSurvival(MAX_LIVES, now())
-  let scoring: ScoringState = survival.scoring
-  let idle: IdleState = createIdle(now())
-  let stats: Stats = createStats()
-  let phase: GameState['phase'] = 'playing'
-  let mazeId = 1
   let progress = 0
   let lastMotifs: string[] = []
+  let idle: IdleState = createIdle(now())
 
-  const buildState = (): GameState => ({
-    maze, trail, phase,
-    lives: scoring.lives, maxLives: scoring.maxLives,
-    streak: scoring.streak,
-    reshuffleCount: stats.reshuffles,
-    memoryMode: false,
-    lastReshuffleAt: survival.lastReshuffleAt, mazeGeneratedAt: survival.mazeGeneratedAt,
-    stats: { ...stats },
+  const coreOptions: CoreOptions = {
+    width: MAZE_W,
+    height: MAZE_H,
+    maxLives: MAX_LIVES,
+    reshuffleMs: RESHUFFLE_MS,
+    memoryMode: true,
+    now,
+  }
+  const core = createCore(coreOptions)
+
+  const unsubscribe = core.onEvent((event: GameEvent) => {
+    if (event.type === 'trace-complete') {
+      progress = 0
+    }
+    if (event.type === 'streak-increment' && event.motif) {
+      lastMotifs = [event.motif]
+    }
   })
 
-  const save = () => persistence.save(buildState())
-
-  const reshuffle = () => {
-    mazeId += 1
-    maze = generateMaze(MAZE_W, MAZE_H, Math.floor(Math.random() * 1e9), mazeId)
-    trail = createTrail(maze)
-    const r = tickSurvival(survival, now(), RESHUFFLE_MS)
-    survival = r.state
-    scoring = survival.scoring
-    stats = applyEvent(stats, { type: 'reshuffle', mazeId, reason: 'timer' })
-    if (survival.gameOver) phase = 'game-over'
-    save()
-  }
-
-  const restart = () => {
-    mazeId += 1
-    maze = generateMaze(MAZE_W, MAZE_H, Math.floor(Math.random() * 1e9), mazeId)
-    trail = createTrail(maze)
-    survival = restartSurvival(MAX_LIVES, now())
-    scoring = survival.scoring
-    stats = applyEvent(stats, { type: 'restart' })
-    phase = 'playing'
-    idle = createIdle(now())
-    progress = 0
-    save()
-  }
-
-  const move = (dir: Direction) => {
-    if (phase !== 'playing') return
-    const next = moveTrail(trail, maze, dir)
-    if (next === trail) return
-    trail = next
-    if (isAtGoal(trail, maze)) {
-      const motifMatches = detectMotifsDetailed(trail, maze)
-      const motifs = motifTypes(motifMatches)
-      lastMotifs = motifs
-      scoring = recordTraceComplete(scoring)
-      scoring = applyMotifBonus(scoring, motifs)
-      survival = { ...survival, scoring }
-      stats = applyEvent(stats, { type: 'trace-complete', steps: trail.steps, streak: scoring.bestStreak })
-      // New maze after a completed trace
-      mazeId += 1
-      maze = generateMaze(MAZE_W, MAZE_H, Math.floor(Math.random() * 1e9), mazeId)
-      trail = createTrail(maze)
-      survival = { ...survival, mazeGeneratedAt: now() }
-      save()
-    }
-  }
+  let state = core.init({ now: now() })
 
   const detachControls = attachControls({
-    onMove: move,
-    onRestart: restart,
+    onMove: (dir) => { state = core.move(dir) },
+    onRestart: () => { state = core.restart() },
     enabled: () => true,
   })
 
-  // Canvas sizing
   const fitCanvas = () => {
     const wrap = canvas.parentElement!
     const size = Math.min(wrap.clientWidth, 560)
@@ -147,33 +89,28 @@ export function startApp(opts: AppOptions): () => void {
   fitCanvas()
   window.addEventListener('resize', fitCanvas)
 
-  // Main loop (timestamp-driven; idle accrual uses wall-clock delta)
   let raf = 0
   const loop = () => {
     const t = now()
+    state = core.step(t)
     const tick = tickIdle(idle, t)
     idle = tick.state
-    progress += tick.progress
-    stats = addTimeInMaze(stats, tick.elapsedMs)
-    if (phase === 'playing' && t - survival.lastReshuffleAt >= RESHUFFLE_MS) reshuffle()
-    const state = buildState()
-    updateHud(hud, state, progress, stats, lastMotifs)
-    drawMaze(canvas, maze, trail, { highContrast: a11y.isHighContrast(), reducedMotion: a11y.isReducedMotion() })
+    if (state.phase === 'playing' || state.phase === 'memory-flash') progress += tick.progress
+    updateHud(hud, state, progress, state.stats, lastMotifs)
+    drawMaze(canvas, state.maze, state.trail, {
+      highContrast: a11y.isHighContrast(),
+      reducedMotion: a11y.isReducedMotion(),
+      flash: state.phase === 'memory-flash',
+    })
     raf = requestAnimationFrame(loop)
   }
   raf = requestAnimationFrame(loop)
 
-  // Restore persisted stats (best streak) on load
-  const saved = persistence.load()
-  if (saved && saved.stats) {
-    stats = { ...stats, bestStreak: Math.max(stats.bestStreak, saved.stats.bestStreak) }
-  }
-
   return () => {
     cancelAnimationFrame(raf)
     detachControls()
+    unsubscribe()
     a11y.destroy()
     window.removeEventListener('resize', fitCanvas)
-    save()
   }
 }
