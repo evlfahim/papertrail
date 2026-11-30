@@ -27,7 +27,7 @@ TypeScript + Vite + plain Canvas/DOM rendering, Vitest for tests, no backend
 Core engine lives in src/core/ as a dependency-free module (maze, trail, scoring, persistence); the browser UI is a thin shell over it. To wrap as a plugin, import the core and expose a small API (init/step/render/onEvent) to any host (Electron, Obsidian, VS Code webview, or a game shell); the UI layer can be swapped or omitted entirely.
 
 ## Steps
-- [ ] 1. Scaffold project: npm create vite@latest papertrail -- --template vanilla-ts; add vitest and typescript; run npm test to confirm the harness passes
+- [x] 1. Scaffold project: npm create vite@latest papertrail -- --template vanilla-ts; add vitest and typescript; run npm test to confirm the harness passes
 - [ ] 2. Define core types in src/core/types.ts (Maze, Trail, GameState, Events) and export them; add a smoke test importing them
 - [ ] 3. Implement maze generator in src/core/maze.ts (recursive backtracker) with deterministic seed support; test that generated mazes are fully connected
 - [ ] 4. Implement trail tracker in src/core/trail.ts (current cell, visited set, reshuffle detection); test trail progression and reset-on-reshuffle
