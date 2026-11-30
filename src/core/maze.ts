@@ -2,7 +2,8 @@
  * Maze generator: recursive backtracker with deterministic seed support.
  * Pure, dependency-free.
  */
-import { Cell, Direction, DIRECTIONS, DIRECTION_DELTAS, Maze, Walls, cellKey } from './types'
+import { DIRECTIONS, DIRECTION_DELTAS, cellKey } from './types'
+import type { Cell, Direction, Maze, Walls } from './types'
 
 /** mulberry32: small deterministic PRNG. */
 export function mulberry32(seed: number): () => number {

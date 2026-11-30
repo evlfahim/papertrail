@@ -31,7 +31,7 @@ Core engine lives in src/core/ as a dependency-free module (maze, trail, scoring
 - [x] 2. Define core types in src/core/types.ts (Maze, Trail, GameState, Events) and export them; add a smoke test importing them
 - [x] 3. Implement maze generator in src/core/maze.ts (recursive backtracker) with deterministic seed support; test that generated mazes are fully connected
 - [x] 4. Implement trail tracker in src/core/trail.ts (current cell, visited set, reshuffle detection); test trail progression and reset-on-reshuffle
-- [ ] 5. Implement scoring/memory logic in src/core/scoring.ts (streaks, pattern motifs, lives); test streak increments and life loss on reshuffle miss
+- [x] 5. Implement scoring/memory logic in src/core/scoring.ts (streaks, pattern motifs, lives); test streak increments and life loss on reshuffle miss
 - [ ] 6. Implement idle tick in src/core/idle.ts using timestamp delta (not frame count); test that elapsed time accrues progress across simulated background gaps
 - [ ] 7. Add localStorage persistence adapter in src/core/persistence.ts with an in-memory fallback; test save/load round-trip
 - [ ] 8. Build the browser shell in src/ui/ (canvas maze renderer, trail overlay, HUD, keyboard controls) consuming the core; verify it runs with npm run dev

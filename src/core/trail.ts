@@ -2,7 +2,8 @@
  * Trail tracker: current cell, visited set, reshuffle detection.
  * Pure, dependency-free.
  */
-import { Cell, Direction, DIRECTION_DELTAS, Maze, Trail, cellKey, sameCell } from './types'
+import { DIRECTION_DELTAS, cellKey, sameCell } from './types'
+import type { Cell, Direction, Maze, Trail } from './types'
 
 /** Create a fresh trail starting at the maze start. */
 export function createTrail(maze: Maze): Trail {
