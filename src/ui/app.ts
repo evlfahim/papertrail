@@ -14,6 +14,7 @@ import { createSurvival, tickSurvival, restartSurvival } from '../core/survival'
 import type { SurvivalState } from '../core/survival'
 import type { IdleState } from '../core/idle'
 import { createPersistence } from '../core/persistence'
+import { createStats, applyEvent, addTimeInMaze } from '../core/stats'
 import type { GameState, Stats, Direction, Maze, Trail } from '../core/types'
 import { drawMaze, resizeCanvas } from './renderer'
 import { createHud, updateHud } from './hud'
@@ -62,7 +63,7 @@ export function startApp(opts: AppOptions): () => void {
   let survival: SurvivalState = createSurvival(MAX_LIVES, now())
   let scoring: ScoringState = survival.scoring
   let idle: IdleState = createIdle(now())
-  let stats: Stats = { tracesCompleted: 0, bestStreak: 0, reshuffles: 0, timeInMazeMs: 0 }
+  let stats: Stats = createStats()
   let phase: GameState['phase'] = 'playing'
   let mazeId = 1
   let progress = 0
@@ -87,7 +88,7 @@ export function startApp(opts: AppOptions): () => void {
     const r = tickSurvival(survival, now(), RESHUFFLE_MS)
     survival = r.state
     scoring = survival.scoring
-    stats = { ...stats, reshuffles: survival.reshuffles }
+    stats = applyEvent(stats, { type: 'reshuffle', mazeId, reason: 'timer' })
     if (survival.gameOver) phase = 'game-over'
     save()
   }
@@ -98,7 +99,7 @@ export function startApp(opts: AppOptions): () => void {
     trail = createTrail(maze)
     survival = restartSurvival(MAX_LIVES, now())
     scoring = survival.scoring
-    stats = { tracesCompleted: 0, bestStreak: 0, reshuffles: 0, timeInMazeMs: 0 }
+    stats = applyEvent(stats, { type: 'restart' })
     phase = 'playing'
     idle = createIdle(now())
     progress = 0
@@ -117,11 +118,7 @@ export function startApp(opts: AppOptions): () => void {
       scoring = recordTraceComplete(scoring)
       scoring = applyMotifBonus(scoring, motifs)
       survival = { ...survival, scoring }
-      stats = {
-        ...stats,
-        tracesCompleted: stats.tracesCompleted + 1,
-        bestStreak: Math.max(stats.bestStreak, scoring.bestStreak),
-      }
+      stats = applyEvent(stats, { type: 'trace-complete', steps: trail.steps, streak: scoring.bestStreak })
       // New maze after a completed trace
       mazeId += 1
       maze = generateMaze(MAZE_W, MAZE_H, Math.floor(Math.random() * 1e9), mazeId)
@@ -153,7 +150,7 @@ export function startApp(opts: AppOptions): () => void {
     const tick = tickIdle(idle, t)
     idle = tick.state
     progress += tick.progress
-    stats = { ...stats, timeInMazeMs: stats.timeInMazeMs + tick.elapsedMs }
+    stats = addTimeInMaze(stats, tick.elapsedMs)
     if (phase === 'playing' && t - survival.lastReshuffleAt >= RESHUFFLE_MS) reshuffle()
     const state = buildState()
     updateHud(hud, state, progress, stats, lastMotifs)
