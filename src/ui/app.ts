@@ -19,6 +19,7 @@ import type { GameState, Stats, Direction, Maze, Trail } from '../core/types'
 import { drawMaze, resizeCanvas } from './renderer'
 import { createHud, updateHud } from './hud'
 import { attachControls } from './controls'
+import { createA11yControls } from './a11y'
 
 const MAZE_W = 12
 const MAZE_H = 12
@@ -40,6 +41,7 @@ export function startApp(opts: AppOptions): () => void {
       <header class="app-header">
         <h1>PaperTrail</h1>
         <p class="tagline">Trace the glowing trail. Don't get lost.</p>
+        <div class="a11y-slot"></div>
       </header>
       <section class="game-area">
         <div class="canvas-wrap"><canvas id="maze-canvas" aria-label="Maze" role="img"></canvas></div>
@@ -56,6 +58,8 @@ export function startApp(opts: AppOptions): () => void {
   const canvas = opts.root.querySelector<HTMLCanvasElement>('#maze-canvas')!
   const hudRoot = opts.root.querySelector<HTMLElement>('#hud')!
   const hud = createHud(hudRoot)
+  const a11ySlot = opts.root.querySelector<HTMLElement>('.a11y-slot')!
+  const a11y = createA11yControls({ root: a11ySlot })
 
   // Game state
   let maze: Maze = generateMaze(MAZE_W, MAZE_H, Math.floor(Math.random() * 1e9), 1)
@@ -154,7 +158,7 @@ export function startApp(opts: AppOptions): () => void {
     if (phase === 'playing' && t - survival.lastReshuffleAt >= RESHUFFLE_MS) reshuffle()
     const state = buildState()
     updateHud(hud, state, progress, stats, lastMotifs)
-    drawMaze(canvas, maze, trail, { highContrast: document.body.classList.contains('high-contrast'), reducedMotion: document.body.classList.contains('reduced-motion') })
+    drawMaze(canvas, maze, trail, { highContrast: a11y.isHighContrast(), reducedMotion: a11y.isReducedMotion() })
     raf = requestAnimationFrame(loop)
   }
   raf = requestAnimationFrame(loop)
@@ -168,6 +172,7 @@ export function startApp(opts: AppOptions): () => void {
   return () => {
     cancelAnimationFrame(raf)
     detachControls()
+    a11y.destroy()
     window.removeEventListener('resize', fitCanvas)
     save()
   }
