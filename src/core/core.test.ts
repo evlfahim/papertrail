@@ -103,3 +103,66 @@ describe('CoreAPI', () => {
     expect(loaded!.maze.width).toBe(4)
   })
 })
+
+describe('event folding into stats', () => {
+  it('trace-complete event carries the current streak and folds into stats', () => {
+    const events: GameEvent[] = []
+    const core = mk()
+    core.onEvent((e) => events.push(e))
+    const state = core.init({ now: 1000 })
+    const { maze } = state
+    const goal = maze.goal
+    const key = (x: number, y: number) => `${x},${y}`
+    const prev = new Map<string, { x: number; y: number; dir: 'up'|'down'|'left'|'right' }>()
+    const seen = new Set([key(maze.start.x, maze.start.y)])
+    const queue = [maze.start]
+    const dirs: Array<['up'|'down'|'left'|'right', number, number]> = [['up',0,-1],['down',0,1],['left',-1,0],['right',1,0]]
+    while (queue.length) {
+      const cur = queue.shift()!
+      if (cur.x === goal.x && cur.y === goal.y) break
+      const w = maze.walls[cur.y * maze.width + cur.x]
+      for (const [dir, dx, dy] of dirs) {
+        if (w[dir]) continue
+        const nx = cur.x + dx, ny = cur.y + dy
+        const k = key(nx, ny)
+        if (seen.has(k)) continue
+        seen.add(k)
+        prev.set(k, { x: cur.x, y: cur.y, dir })
+        queue.push({ x: nx, y: ny })
+      }
+    }
+    const path: Array<'up'|'down'|'left'|'right'> = []
+    let cur = { x: goal.x, y: goal.y }
+    while (!(cur.x === maze.start.x && cur.y === maze.start.y)) {
+      const p = prev.get(key(cur.x, cur.y))!
+      path.unshift(p.dir)
+      cur = { x: p.x, y: p.y }
+    }
+    for (const dir of path) core.move(dir)
+    const tc = events.find((e) => e.type === 'trace-complete') as any
+    expect(tc).toBeDefined()
+    expect(tc.streak).toBeGreaterThan(0)
+    const s = core.step(1000)
+    expect(s.stats.tracesCompleted).toBe(1)
+    expect(s.stats.bestStreak).toBe(tc.streak)
+  })
+
+  it('memory-flash-start/end events are emitted and folded', () => {
+    const events: GameEvent[] = []
+    const core = mk({ memoryMode: true, memoryFlashMs: 100 })
+    core.onEvent((e) => events.push(e))
+    core.init({ now: 1000 })
+    core.step(1200)
+    expect(events.filter((e) => e.type === 'memory-flash-start').length).toBeGreaterThan(0)
+    expect(events.some((e) => e.type === 'memory-flash-end')).toBe(true)
+  })
+
+  it('restart resets stats via the restart event', () => {
+    const core = mk()
+    core.init({ now: 1000 })
+    core.step(2000)
+    const s = core.restart()
+    expect(s.stats.tracesCompleted).toBe(0)
+    expect(s.stats.reshuffles).toBe(0)
+  })
+})

@@ -63,6 +63,12 @@ export function createCore(options: CoreOptions = {}): CoreAPI {
     }
   }
 
+  /** Emit an event to listeners and fold it into the stats summary. */
+  const emitAndFold = (event: GameEvent) => {
+    stats = applyEvent(stats, event)
+    emit(event)
+  }
+
   const buildState = (): GameState => ({
     maze,
     trail,
@@ -88,7 +94,7 @@ export function createCore(options: CoreOptions = {}): CoreAPI {
     trail = createTrail(maze)
     if (memoryMode) {
       memory = startFlash(memory, now)
-      emit({ type: 'memory-flash-start', durationMs: memory.durationMs })
+      emitAndFold({ type: 'memory-flash-start', durationMs: memory.durationMs })
     }
   }
 
@@ -106,10 +112,6 @@ export function createCore(options: CoreOptions = {}): CoreAPI {
     progress = 0
     idle = createIdle(now)
     memory = createMemory(memoryFlashMs)
-    if (memoryMode) {
-      memory = startFlash(memory, now)
-      emit({ type: 'memory-flash-start', durationMs: memory.durationMs })
-    }
     newMaze(now)
     initialized = true
     save()
@@ -130,7 +132,7 @@ export function createCore(options: CoreOptions = {}): CoreAPI {
     const mem = tickMemory(memory, now)
     if (mem.event === 'flash-end') {
       memory = mem.state
-      emit({ type: 'memory-flash-end' })
+      emitAndFold({ type: 'memory-flash-end' })
     } else {
       memory = mem.state
     }
@@ -141,9 +143,8 @@ export function createCore(options: CoreOptions = {}): CoreAPI {
       const wasGameOver = surv.state.gameOver
       const lostLife = surv.state.scoring.lives < survival.scoring.lives
       survival = surv.state
-      stats = applyEvent(stats, { type: 'reshuffle', mazeId, reason: 'timer' })
-      if (lostLife) emit({ type: 'life-lost', lives: survival.scoring.lives, reason: 'reshuffle-miss' })
-      emit({ type: 'reshuffle', mazeId, reason: 'timer' })
+      if (lostLife) emitAndFold({ type: 'life-lost', lives: survival.scoring.lives, reason: 'reshuffle-miss' })
+      emitAndFold({ type: 'reshuffle', mazeId, reason: 'timer' })
       newMaze(now)
       if (wasGameOver) {
         emit({ type: 'game-over', stats: { ...stats } })
@@ -161,16 +162,15 @@ export function createCore(options: CoreOptions = {}): CoreAPI {
     const next = moveTrail(trail, maze, dir)
     if (next === trail) return buildState()
     trail = next
-    emit({ type: 'trail-step', cell: { ...trail.current }, steps: trail.steps })
+    emitAndFold({ type: 'trail-step', cell: { ...trail.current }, steps: trail.steps })
 
     if (isAtGoal(trail, maze)) {
       const matches = detectMotifsDetailed(trail, maze)
       const motifs = motifTypes(matches)
       survival = { ...survival, scoring: recordTraceComplete(survival.scoring) }
       survival = { ...survival, scoring: applyMotifBonus(survival.scoring, motifs) }
-      emit({ type: 'streak-increment', streak: survival.scoring.streak, motif: motifs[0] })
-      emit({ type: 'trace-complete', steps: trail.steps, streak: survival.scoring.streak })
-      stats = applyEvent(stats, { type: 'trace-complete', steps: trail.steps, streak: survival.scoring.streak })
+      emitAndFold({ type: 'streak-increment', streak: survival.scoring.streak, motif: motifs[0] })
+      emitAndFold({ type: 'trace-complete', steps: trail.steps, streak: survival.scoring.streak })
       const now = nowFn()
       survival = { ...survival, mazeGeneratedAt: now }
       newMaze(now)
@@ -184,9 +184,8 @@ export function createCore(options: CoreOptions = {}): CoreAPI {
     survival = restartSurvival(survival.scoring.maxLives, now)
     idle = createIdle(now)
     memory = resetMemory(memory)
-    stats = applyEvent(stats, { type: 'restart' })
     progress = 0
-    emit({ type: 'restart' })
+    emitAndFold({ type: 'restart' })
     newMaze(now)
     save()
     return buildState()
